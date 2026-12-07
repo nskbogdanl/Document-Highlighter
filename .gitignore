@@ -1,0 +1,5 @@
+models/*
+!models/.gitkeep
+.vscode/
+output-data/*
+!output-data/.gitkeep

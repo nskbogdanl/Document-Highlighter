@@ -1,0 +1,177 @@
+from pathlib import Path
+import shutil
+import os
+os.environ["TRANSFORMERS_NO_ADVISORY_WARNINGS"] = "1"
+
+import pymupdf
+from rapidfuzz import fuzz, utils
+
+BASE_DIR = Path(__file__).parent.parent
+INPUT_DIR = BASE_DIR / "input-data"
+OUTPUT_DIR = BASE_DIR / "output-data"
+MODEL_DIR = BASE_DIR / "models"
+
+MODEL_PATH = MODEL_DIR / "e5-small" / "onnx"
+ONNX_MODEL_PATH = MODEL_PATH / "model.onnx"
+
+USE_SEMANTIC_SEARCH = True # Set to False to disable semantic search
+THRESHOLD = 80 # Set the threshold of the direct search between 0 and 100. Recommended: 80 - 100
+SEMANTIC_THRESHOLD = 0.82 # Set the threshold of the search between 0 and 1. Recommended: 0.83 - 1.0
+CASE_SENSITIVE = False # Disable case sensitivity (e.g., 'A' and 'a' are treated as equal)
+SAVE_PASSED_DOCS = True # Set to False to disable saving of passed documents in the output folder
+
+# If USE_SEMANTIC_SEARCH is True, then don't use small TARGET, because the semantic search is more effective with longer queries.
+TARGET = "НПС" # Text, you are searching for
+
+if CASE_SENSITIVE:
+    target_search = TARGET
+else:
+    target_search = TARGET.lower()
+
+
+# Deleating all files in the output directory
+for item in OUTPUT_DIR.iterdir():
+        if item.name == ".gitkeep":
+            continue
+        if item.is_dir():
+            shutil.rmtree(item)
+        else:
+            item.unlink()
+
+if USE_SEMANTIC_SEARCH:
+    import numpy as np
+    import onnxruntime as ort
+    from transformers import AutoTokenizer
+
+    if not ONNX_MODEL_PATH.exists():
+        raise SystemExit(f"Model not found: {ONNX_MODEL_PATH}\nRun src/model_download.py first.")
+    tokenizer = AutoTokenizer.from_pretrained(
+        MODEL_PATH,
+        local_files_only=True
+    )
+
+    session = ort.InferenceSession(
+        str(ONNX_MODEL_PATH),
+        providers=["CPUExecutionProvider"]  # Use "CUDAExecutionProvider" if you have NVIDIA GPU
+    )
+
+    def embed(texts: list[str]) -> np.ndarray:
+        inputs = tokenizer(
+            texts,
+            return_tensors="np",
+            padding=True,
+            truncation=True,
+            max_length=512,
+            return_token_type_ids=True
+        )
+
+        model_inputs = {
+            item.name: inputs[item.name]
+            for item in session.get_inputs()
+            if item.name in inputs
+        }
+
+        token_embeddings = session.run(None, model_inputs)[0]
+
+        mask = inputs["attention_mask"][:, :, None].astype(np.float32)
+        embedding = (token_embeddings * mask).sum(axis=1) / np.maximum(mask.sum(axis=1), 1e-9)
+
+        embedding /= np.maximum(
+            np.linalg.norm(embedding, axis=1, keepdims=True),
+            1e-12
+        )
+        return embedding
+
+
+def extract_chunks(pdf_path: Path, max_chars: int = 1000, overlap: int = 200):
+    chunks = []
+    step = max_chars - overlap
+    with pymupdf.open(pdf_path) as doc:
+        for page_num, page in enumerate(doc, start=1):
+            for para in page.get_text().split("\n\n"):
+                para = " ".join(para.split())
+                for j in range(0, len(para), step):
+                    piece = para[j:j + max_chars]
+                    if len(piece) >= 30:
+                        chunks.append((page_num, piece))
+                    if j + max_chars >= len(para):
+                        break
+    return chunks
+
+
+def semantic_pages(pdf_path: Path, top_k: int = 10):
+    chunks = extract_chunks(pdf_path)
+    if not chunks:
+        return [], 0.0, []
+
+    passages = [f"passage: {text}" for _, text in chunks]
+    embs = np.vstack([embed(passages[i:i + 16]) for i in range(0, len(passages), 16)])
+    query = embed([f"query: {TARGET}"])
+
+    scores = (embs @ query.T).ravel()
+    pages = sorted({chunks[i][0] for i in np.where(scores >= SEMANTIC_THRESHOLD)[0]})
+    top = [(float(scores[i]), *chunks[i]) for i in np.argsort(scores)[::-1][:top_k]]
+    return pages, float(scores.max()), top
+
+
+filenames = sorted(INPUT_DIR.rglob("*.pdf"))
+
+for path in filenames:
+    if USE_SEMANTIC_SEARCH:
+        pages, best, top = semantic_pages(path)
+        if best >= SEMANTIC_THRESHOLD:
+            print(f"{path.name}: best score: {best:.2f}")
+            for score, page, text in top:
+                if score >= SEMANTIC_THRESHOLD:
+                    print(f"    Score: {score:.2f} | page. {page} | {text[:100]}")
+            if pages:
+                print(f"Found in {path.name}, in pages: {pages}")
+                if SAVE_PASSED_DOCS:
+                    shutil.copy2(path, OUTPUT_DIR / path.name)
+            continue
+    else:
+        doc = pymupdf.open(path)
+
+        full_text = ""
+        page_starts = []
+        for page in doc:
+            lines = page.get_text().split("\n")
+
+            if lines[0].strip().isdigit():
+                    lines = lines[1:]
+
+            page_starts.append(len(full_text))
+            full_text += "\n".join(lines) + " "
+
+        doc.close()
+        if CASE_SENSITIVE:
+            searchable = full_text
+        else:
+            searchable = full_text.lower()
+        pages = []
+        
+        while(True):
+            result = fuzz.partial_ratio_alignment(target_search, searchable, score_cutoff=THRESHOLD)
+            if result is None:
+                break
+
+            for i in range (len(page_starts)):
+                if i + 1 < len(page_starts):
+                    page_end = page_starts[i + 1]
+                else:
+                    page_end = len(full_text)
+
+                if page_starts[i] < result.dest_start and page_end > result.dest_end and (i + 1) not in pages:
+                    pages.append(i+1)
+
+            margin = len(target_search) // 2
+            start = max(0, result.dest_start - margin)
+            end = min(len(searchable), result.dest_end + margin)
+            searchable = searchable[:start] + "#" * (end - start) + searchable[end:]
+
+        if len(pages) != 0:
+            print(f"Found in {path.name}, in pages: {sorted(pages)}")
+            if SAVE_PASSED_DOCS:
+                shutil.copy2(path, OUTPUT_DIR / path.name)
+
+print("Done")
