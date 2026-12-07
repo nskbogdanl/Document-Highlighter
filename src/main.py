@@ -17,7 +17,7 @@ MODEL_DIR = BASE_DIR / "models"
 MODEL_PATH = MODEL_DIR / "e5-small" / "onnx"
 ONNX_MODEL_PATH = MODEL_PATH / "model.onnx"
 
-USE_SEMANTIC_SEARCH = True # Set to False to disable semantic search
+USE_SEMANTIC_SEARCH = False # Set to False to disable semantic search
 THRESHOLD = 80 # Set the threshold of the direct search between 0 and 100. Recommended: 80 - 100
 SEMANTIC_THRESHOLD = 0.83 # Set the threshold of the search between 0 and 1. Recommended: 0.83 - 1.0
 CASE_SENSITIVE = False # Disable case sensitivity (e.g., 'A' and 'a' are treated as equal)
