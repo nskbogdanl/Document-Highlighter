@@ -10,6 +10,7 @@ A small offline tool that scans a folder of PDF documents for a given text and c
 - Case-insensitive search (can be switched to case-sensitive)
 - Automatically copies matching documents to the output folder
 - Runs on CPU, no GPU or internet connection required (the model is downloaded once)
+- Scanned PDFs without a text layer are supported (but require much more time)
 
 ## Tech Stack
 
@@ -17,6 +18,7 @@ A small offline tool that scans a folder of PDF documents for a given text and c
 - [PyMuPDF](https://pymupdf.readthedocs.io/): PDF text extraction
 - [RapidFuzz](https://github.com/rapidfuzz/RapidFuzz): fuzzy string matching
 - [ONNX Runtime](https://onnxruntime.ai/) + [Transformers](https://github.com/huggingface/transformers) (tokenizer): semantic search
+- [RadipOCR](https://github.com/RapidAI/RapidOCR)
 - NumPy
 
 ## Project Structure
@@ -43,12 +45,14 @@ Inside "main.py":
 ```python
 USE_SEMANTIC_SEARCH = False # Set to False to disable semantic search
 THRESHOLD = 80 # Set the threshold of the direct search between 0 and 100. Recommended: 80 - 100
-SEMANTIC_THRESHOLD = 0.82 # Set the threshold of the search between 0 and 1. Recommended: 0.83 - 1.0
+SEMANTIC_THRESHOLD = 0.83 # Set the threshold of the search between 0 and 1. Recommended: 0.83 - 1.0
 CASE_SENSITIVE = False # Disable case sensitivity (e.g., 'A' and 'a' are treated as equal)
 SAVE_PASSED_DOCS = True # Set to False to disable saving of passed documents in the output folder
 
+OCR_DPI = 200 # Recommended: 200 - 300. Lower values may result in lower accuracy, but faster processing.
+
 # If USE_SEMANTIC_SEARCH is True, then don't use small TARGET, because the semantic search is more effective with longer queries.
-TARGET = "Some Text" # Text, you are searching for
+TARGET = "Some Text" 
 ```
 
 | Option | Description |
@@ -58,6 +62,7 @@ TARGET = "Some Text" # Text, you are searching for
 | `SEMANTIC_THRESHOLD` | Minimum cosine similarity (0–1) for the semantic search. Higher = stricter (I recommend minimum 0.8) |
 | `CASE_SENSITIVE` | Whether upper/lower case matters |
 | `SAVE_PASSED_DOCS` | Copy documents with matches to `output-data/` |
+| `OCR_DPI` | Resolution (DPI) used for rendering scanned PDF pages before OCR. Higher = better, but slower |
 | `TARGET` | The text you are searching for |
 
 ## Installation
@@ -66,7 +71,7 @@ TARGET = "Some Text" # Text, you are searching for
 1. Install the dependencies:
 Fuzzy search only
 ```bash
-pip install pymupdf rapidfuzz
+pip install pymupdf rapidfuzz rapidocr
 ```
 
 Fuzzy search + semantic search
@@ -98,9 +103,17 @@ python src/main.py
    - print its findings in the terminal (file name and pages)
    - if enabled: copy the files that passed the search into the folder `output-data`
 
-Example output:
+Example output (not semantic):
 ```
-Found in report.pdf, in pages: [3, 7, 12]
+Found in analytical_report_20240605.pdf, in pages: [[14, [' mone']], [15, ['money']], [17, ['money']], [19, ['money', 'monet']], [21, ['money']]]
+Done
+```
+
+Example output (semantic):
+```
+analytical_report_20240605.pdf: best score: 0.85
+    Score: 0.85 | page. 19 | > 45 «Annual Economic Report. III. The future monetary system», BIS, 2022.
+    Score: 0.84 | page. 14 | > 29 «Guidelines for Effective Open Banking / Finance Adoption» / Arab Monetary Fund, 2023.
 Done
 ```
 
@@ -126,7 +139,6 @@ Done
 - The semantic mode is experimental: its performance is questionable (it is much slower than the fuzzy search, and results may be inconsistent)
 - I had no experience with ONNX Runtime and tokenization, so a large part of the semantic-search code was written with the help of AI :(
 - With a very short `TARGET` and a low `THRESHOLD` the fuzzy search may give false positives, so raise the threshold in that case
-- Scanned PDFs without a text layer are not supported
 - The `output-data` folder is cleared on every run, so copy out anything you want to keep
 
 ## Author

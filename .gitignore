@@ -3,3 +3,4 @@ models/*
 .vscode/
 output-data/*
 !output-data/.gitkeep
+input-data-test/
