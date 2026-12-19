@@ -18,9 +18,9 @@ MODEL_DIR = BASE_DIR / "models"
 MODEL_PATH = MODEL_DIR / "e5-small" / "onnx"
 ONNX_MODEL_PATH = MODEL_PATH / "model.onnx"
 
-USE_SEMANTIC_SEARCH = False # Set to False to disable semantic search
+USE_SEMANTIC_SEARCH = False # Set to True to enable semantic search
 THRESHOLD = 80 # Set the threshold of the direct search between 0 and 100. Recommended: 80 - 100
-SEMANTIC_THRESHOLD = 0.83 # Set the threshold of the search between 0 and 1. Recommended: 0.83 - 1.0
+SEMANTIC_THRESHOLD = 0.84 # Set the threshold of the search between 0 and 1. Recommended: 0.84 - 0.85
 CASE_SENSITIVE = False # Disable case sensitivity (e.g., 'A' and 'a' are treated as equal)
 SAVE_PASSED_DOCS = True # Set to False to disable saving of passed documents in the output folder
 DELETE_HISTORY = True # Set to False to save previous runs
@@ -157,7 +157,7 @@ for path in filenames:
                 if score >= SEMANTIC_THRESHOLD:
                     print(f"    Score: {score:.2f} | page. {page} | {text[:100]}")
             if pages:
-                print(f"\033[48;2;20;70;35;97mFound in {path.name}, in pages: {pages}\033[0m")
+                print(f"\033[48;2;20;70;35;97mFound in '{path.name}', in pages: {pages}\033[0m")
                 if SAVE_PASSED_DOCS:
                     shutil.copy2(path, OUTPUT_DIR / path.name)
             else:
