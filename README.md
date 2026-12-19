@@ -51,7 +51,7 @@ CASE_SENSITIVE = False # Disable case sensitivity (e.g., 'A' and 'a' are treated
 SAVE_PASSED_DOCS = True # Set to False to disable saving of passed documents in the output folder
 DELETE_HISTORY = True # Set to False to save previous runs
 
-OCR_DPI = 200 # Recommended: 200 - 300. Lower values may result in lower accuracy, but faster processing.
+OCR_DPI = 150 # Recommended: 100 - 300. Lower values may result in lower accuracy, but faster processing.
 
 # If USE_SEMANTIC_SEARCH is True, then don't use small TARGET, because the semantic search is more effective with longer queries.
 TARGET = "money"

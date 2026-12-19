@@ -25,7 +25,7 @@ CASE_SENSITIVE = False # Disable case sensitivity (e.g., 'A' and 'a' are treated
 SAVE_PASSED_DOCS = True # Set to False to disable saving of passed documents in the output folder
 DELETE_HISTORY = True # Set to False to save previous runs
 
-OCR_DPI = 200 # Recommended: 200 - 300. Lower values may result in lower accuracy, but faster processing.
+OCR_DPI = 150 # Recommended: 100 - 300. Lower values may result in lower accuracy, but faster processing.
 
 # If USE_SEMANTIC_SEARCH is True, then don't use small TARGET, because the semantic search is more effective with longer queries.
 TARGET = "API"
@@ -108,6 +108,7 @@ def extract_chunks(pdf_path: Path, max_chars: int = 1000, overlap: int = 200):
             ocr_engine=ocr_engine,
             ocr_language="rus",
             page_chunks=True,
+            dpi=OCR_DPI
         )
 
         for page_num, page_md in enumerate(page_markdowns, start=1):
@@ -156,19 +157,19 @@ for path in filenames:
             for score, page, text in top:
                 if score >= SEMANTIC_THRESHOLD:
                     print(f"    Score: {score:.2f} | page. {page} | {text[:100]}")
-            if pages:
+
                 print(f"\033[48;2;20;70;35;97mFound in '{path.name}', in pages: {pages}\033[0m")
                 if SAVE_PASSED_DOCS:
                     shutil.copy2(path, OUTPUT_DIR / path.name)
-            else:
-                print(f"\033[1;93mNothing found in '{path.name}'\033[0m")
             continue
+        else:
+            print(f"\033[1;93mNothing found in '{path.name}'\033[0m")
     else:
         doc = pymupdf.open(path)
         full_text = ""
         page_starts = []
 
-        chunks = doc.to_markdown(ocr_function=rapidocr_api.exec_ocr, ocr_engine=ocr_engine, ocr_language="rus", page_chunks=True)
+        chunks = doc.to_markdown(ocr_function=rapidocr_api.exec_ocr, ocr_engine=ocr_engine, ocr_language="rus", page_chunks=True, dpi=OCR_DPI)
         for chunk in chunks:
             page_starts.append(len(full_text))
             full_text += chunk["text"] + " "
