@@ -76,7 +76,7 @@ pip install pymupdf rapidfuzz rapidocr
 
 Fuzzy search + semantic search
 ```bash
-pip install onnxruntime transformers tokenizers numpy pymupdf rapidfuzz huggingface_hub
+pip install onnxruntime transformers tokenizers numpy pymupdf rapidfuzz rapidocr huggingface_hub
 ```
 
 2. *(Only for semantic search)* Download the model:

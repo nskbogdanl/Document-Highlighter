@@ -1,8 +1,8 @@
 from pathlib import Path
 import shutil
 import os
+from datetime import datetime
 os.environ["TRANSFORMERS_NO_ADVISORY_WARNINGS"] = "1"
-
 
 import pymupdf
 from pymupdf4llm.ocr import rapidocr_api
@@ -11,7 +11,8 @@ from rapidfuzz import fuzz, utils
 
 BASE_DIR = Path(__file__).parent.parent
 INPUT_DIR = BASE_DIR / "input-data"
-OUTPUT_DIR = BASE_DIR / "output-data"
+OUTPUT_DIR = BASE_DIR / "output-data" / f"run_{datetime.now().strftime("%Y-%m-%dT%H-%M-%S")}"
+RUNS_DIR = OUTPUT_DIR.parent
 MODEL_DIR = BASE_DIR / "models"
 
 MODEL_PATH = MODEL_DIR / "e5-small" / "onnx"
@@ -22,26 +23,25 @@ THRESHOLD = 80 # Set the threshold of the direct search between 0 and 100. Recom
 SEMANTIC_THRESHOLD = 0.83 # Set the threshold of the search between 0 and 1. Recommended: 0.83 - 1.0
 CASE_SENSITIVE = False # Disable case sensitivity (e.g., 'A' and 'a' are treated as equal)
 SAVE_PASSED_DOCS = True # Set to False to disable saving of passed documents in the output folder
+DELETE_HISTORY = True # Set to False to save previous runs
 
 OCR_DPI = 200 # Recommended: 200 - 300. Lower values may result in lower accuracy, but faster processing.
 
 # If USE_SEMANTIC_SEARCH is True, then don't use small TARGET, because the semantic search is more effective with longer queries.
-TARGET = "money"
+TARGET = "API"
 
 if CASE_SENSITIVE:
     target_search = TARGET
 else:
     target_search = TARGET.lower()
 
-
-# Deleating all files in the output directory
-for item in OUTPUT_DIR.iterdir():
-        if item.name == ".gitkeep":
-            continue
+if DELETE_HISTORY:
+    for item in RUNS_DIR.glob("run*"):
         if item.is_dir():
             shutil.rmtree(item)
-        else:
-            item.unlink()
+
+if SAVE_PASSED_DOCS:
+    Path.mkdir(OUTPUT_DIR, parents=True)
 
 ocr_engine = RapidOCR(
     params={
@@ -105,6 +105,7 @@ def extract_chunks(pdf_path: Path, max_chars: int = 1000, overlap: int = 200):
     with pymupdf.open(pdf_path) as doc:
         page_markdowns = doc.to_markdown(
             ocr_function=rapidocr_api.exec_ocr,
+            ocr_engine=ocr_engine,
             ocr_language="rus",
             page_chunks=True,
         )
@@ -146,6 +147,8 @@ def semantic_pages(pdf_path: Path, top_k: int = 10):
 filenames = sorted(INPUT_DIR.rglob("*.pdf"))
 
 for path in filenames:
+    print(f"\033[1;96m\nSearching in '{path.name}':\033[0m")
+
     if USE_SEMANTIC_SEARCH:
         pages, best, top = semantic_pages(path)
         if best >= SEMANTIC_THRESHOLD:
@@ -154,9 +157,11 @@ for path in filenames:
                 if score >= SEMANTIC_THRESHOLD:
                     print(f"    Score: {score:.2f} | page. {page} | {text[:100]}")
             if pages:
-                print(f"Found in {path.name}, in pages: {pages}")
+                print(f"\033[48;2;20;70;35;97mFound in {path.name}, in pages: {pages}\033[0m")
                 if SAVE_PASSED_DOCS:
                     shutil.copy2(path, OUTPUT_DIR / path.name)
+            else:
+                print(f"\033[1;93mNothing found in '{path.name}'\033[0m")
             continue
     else:
         doc = pymupdf.open(path)
@@ -202,8 +207,10 @@ for path in filenames:
         pages = [[page_num, words] for page_num, words in sorted(pages_dict.items())]
 
         if len(pages) != 0:
-            print(f"Found in {path.name}, in pages: {sorted(pages)}")
+            print(f"\033[48;2;20;70;35;97m Found in '{path.name}', in pages: {sorted(pages)} \033[0m")
             if SAVE_PASSED_DOCS:
                 shutil.copy2(path, OUTPUT_DIR / path.name)
+        else:
+            print(f"\033[1;93mNothing found in '{path.name}'\033[0m")
 
 print("Done")
