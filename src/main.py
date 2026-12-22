@@ -161,7 +161,6 @@ for path in filenames:
                 print(f"\033[48;2;20;70;35;97mFound in '{path.name}', in pages: {pages}\033[0m")
                 if SAVE_PASSED_DOCS:
                     shutil.copy2(path, OUTPUT_DIR / path.name)
-            continue
         else:
             print(f"\033[1;93mNothing found in '{path.name}'\033[0m")
     else:

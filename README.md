@@ -160,5 +160,5 @@ Done
 
 ## Author
 
-Bogdan Lomp
+Bogdan Lomp  
 GitHub: [Document-Highlighter](https://github.com/nskbogdanl/Document-Highlighter)
